@@ -18,6 +18,23 @@
   function plain(h) { var d = document.createElement("div"); d.innerHTML = h || ""; return d.textContent.trim(); }
   function done(id) { return S.grades[id] !== undefined; }
 
+  /* ---------- MCQ option order: shuffled once per page load ---------- */
+  /* data-i and S.mcq always hold the ORIGINAL index; only the display order changes.
+     Options that point at other options ("none of the others") stay last;
+     questions marked fixedOrder keep the authored order (their options cite each other by letter). */
+  var ORD = {}, PIN = /אף אחת|האחרות|כל התשובות|כל הטענות/;
+  function order(q) {
+    if (ORD[q.id]) return ORD[q.id];
+    var idx = q.options.map(function (_, i) { return i; });
+    if (!q.fixedOrder) {
+      var free = idx.filter(function (i) { return !PIN.test(plain(q.options[i])); }),
+          pinned = idx.filter(function (i) { return PIN.test(plain(q.options[i])); });
+      for (var k = free.length - 1; k > 0; k--) { var r = Math.floor(Math.random() * (k + 1)), t = free[k]; free[k] = free[r]; free[r] = t; }
+      idx = free.concat(pinned);
+    }
+    return (ORD[q.id] = idx);
+  }
+
   /* ---------- WHILE syntax highlighting (same as the summary site) ---------- */
   var KW = /^(read|write|while|do|if|then|else|case|of|goto|where|and|push|pop)$/, OP = /^(hd|tl|cons|list|succ|pred|quote|var)$/, CST = /^(nil|true|false)$/;
   function hl(src) {
@@ -59,12 +76,14 @@
     if (q.type === "mcq") {
       h += q.parts[0].q + "</div>";
       var chosen = S.mcq[q.id];
-      h += '<div class="options-list">' + q.options.map(function (o, i) {
+      var ord = order(q);
+      h += '<div class="options-list">' + ord.map(function (i, slot) {
+        var o = q.options[i];
         var cls = chosen === undefined ? "" : i === q.correct ? " right" : i === chosen ? " wrong" : "";
-        return '<button type="button" class="option-item' + cls + '" data-act="opt" data-i="' + i + '"' + (chosen !== undefined ? " disabled" : "") + '><span class="ol">' + LET[i] + ".</span><span>" + o + "</span></button>";
+        return '<button type="button" class="option-item' + cls + '" data-act="opt" data-i="' + i + '"' + (chosen !== undefined ? " disabled" : "") + '><span class="ol">' + LET[slot] + ".</span><span>" + o + "</span></button>";
       }).join("") + "</div>";
       h += '<div class="ctrl" data-nocopy>' + hintsHTML(q.parts[0].hints) + "</div>";
-      h += '<div class="explanation" data-nocopy' + (chosen === undefined ? " hidden" : "") + '><span class="exp-label">פתרון · התשובה הנכונה: ' + LET[q.correct] + "</span>" + q.parts[0].sol + "</div>";
+      h += '<div class="explanation" data-nocopy' + (chosen === undefined ? " hidden" : "") + '><span class="exp-label">פתרון · התשובה הנכונה: ' + LET[ord.indexOf(q.correct)] + "</span>" + q.parts[0].sol + "</div>";
       if (chosen === undefined) h += '<div class="ctrl" data-nocopy><div class="row"><button type="button" class="btn ghost" data-act="reveal-mcq">לא יודע/ת, הצג פתרון</button></div></div>';
     } else {
       q.parts.forEach(function (p, i) {
